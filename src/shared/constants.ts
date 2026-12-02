@@ -47,6 +47,15 @@ export const API_ENDPOINTS = {
     RETRIEVE_USER_QUOTA_SUMMARY: '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary',
 } as const;
 
+/** 本地 language server 请求元数据（固定结构，无外部输入） */
+export const REQUEST_METADATA = {
+    metadata: {
+        ideName: 'antigravity',
+        extensionName: 'antigravity',
+        locale: 'en',
+    },
+} as const;
+
 /** 目标进程名称映射（白名单，禁止外部值拼入命令） */
 export const PROCESS_NAMES = {
     windows: 'agy.exe',
@@ -129,6 +138,12 @@ export const COMMANDS = {
     REFRESH: `${EXTENSION_ID}.refresh`,
     SHOW_LOGS: `${EXTENSION_ID}.showLogs`,
     PURGE_LEGACY: `${EXTENSION_ID}.purgeLegacyData`,
+} as const;
+
+/** Antigravity 宿主原生命令与目标页面 */
+export const ANTIGRAVITY_HOST_COMMANDS = {
+    OPEN_SETTINGS: 'antigravity.openSettings',
+    MODELS_SCREEN: 'Models',
 } as const;
 
 /** 日志/输出通道名称 */

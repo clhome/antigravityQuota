@@ -19,7 +19,7 @@
 
 import * as http from 'http';
 import * as https from 'https';
-import { API_ENDPOINTS, TIMING, QUOTA_THRESHOLDS } from '../shared/constants';
+import { API_ENDPOINTS, REQUEST_METADATA, TIMING, QUOTA_THRESHOLDS } from '../shared/constants';
 import { logger } from '../shared/log_service';
 import { t } from '../shared/i18n';
 import { AntigravityError, ConnectionError } from '../shared/errors';
@@ -38,15 +38,6 @@ import {
 } from '../shared/types';
 
 const LOCAL_HOST = '127.0.0.1';
-
-/** 请求体（固定结构，无外部输入） */
-const REQUEST_METADATA = {
-    metadata: {
-        ideName: 'antigravity',
-        extensionName: 'antigravity',
-        locale: 'en',
-    },
-} as const;
 
 export class LocalQuotaClient {
     private port = 0;
@@ -415,9 +406,11 @@ export class LocalQuotaClient {
                 ? Math.min(1, Math.max(0, quotaInfo.remainingFraction))
                 : undefined;
 
-            const modelId = typeof config.modelOrAlias?.model === 'string' && config.modelOrAlias.model
-                ? config.modelOrAlias.model
-                : 'unknown';
+            const modelId = typeof config.modelId === 'string' && config.modelId.trim()
+                ? config.modelId.trim()
+                : typeof config.modelOrAlias?.model === 'string' && config.modelOrAlias.model
+                    ? config.modelOrAlias.model
+                    : 'unknown';
 
             models.push({
                 label: config.label,

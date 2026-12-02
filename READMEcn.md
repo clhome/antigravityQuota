@@ -42,24 +42,24 @@
 
 ## 设置
 
-| 设置项 | 默认 | 说明 |
-| --- | --- | --- |
-| `antigravityQuota.refreshInterval` | `300` | 刷新间隔（秒），**硬下限 60 秒**，上限 3600 |
-| `antigravityQuota.statusBarFormat` | `standard` | 状态栏格式（icon / dot / percent / compact / namePercent / standard） |
-| `antigravityQuota.warningThreshold` | `30` | 警告阈值（%） |
-| `antigravityQuota.criticalThreshold` | `10` | 危险阈值（%） |
-| `antigravityQuota.notificationEnabled` | `true` | 是否弹出配额告警 |
-| `antigravityQuota.dataMasked` | `false` | 遮罩账号名称与邮箱 |
-| `antigravityQuota.logLevel` | `info` | 日志级别 |
-| `antigravityQuota.language` | `auto` | 界面语言（16 种） |
+| 设置项                                 | 默认       | 说明                                                                  |
+| -------------------------------------- | ---------- | --------------------------------------------------------------------- |
+| `antigravityQuota.refreshInterval`     | `300`      | 刷新间隔（秒），**硬下限 60 秒**，上限 3600                           |
+| `antigravityQuota.statusBarFormat`     | `standard` | 状态栏格式（icon / dot / percent / compact / namePercent / standard） |
+| `antigravityQuota.warningThreshold`    | `30`       | 警告阈值（%）                                                         |
+| `antigravityQuota.criticalThreshold`   | `10`       | 危险阈值（%）                                                         |
+| `antigravityQuota.notificationEnabled` | `true`     | 是否弹出配额告警                                                      |
+| `antigravityQuota.dataMasked`          | `false`    | 遮罩账号名称与邮箱                                                    |
+| `antigravityQuota.logLevel`            | `info`     | 日志级别                                                              |
+| `antigravityQuota.language`            | `auto`     | 界面语言（16 种）                                                     |
 
 ## 命令
 
-| 命令 | 命令 ID | 说明 |
-| --- | --- | --- |
-| `Antigravity: Open Quota Dashboard` | `antigravityQuota.open` | 打开配额面板（快捷键 `Ctrl/Cmd+Shift+Q`） |
-| `Antigravity: Refresh Quota` | `antigravityQuota.refresh` | 立即刷新（60 秒冷却） |
-| `Antigravity: Show Logs` | `antigravityQuota.showLogs` | 打开输出面板 |
+| 命令                                              | 命令 ID                            | 说明                                                  |
+| ------------------------------------------------- | ---------------------------------- | ----------------------------------------------------- |
+| `Antigravity: Open Quota Dashboard`               | `antigravityQuota.open`            | 打开配额面板（快捷键 `Ctrl/Cmd+Shift+Q`）             |
+| `Antigravity: Refresh Quota`                      | `antigravityQuota.refresh`         | 立即刷新（60 秒冷却）                                 |
+| `Antigravity: Show Logs`                          | `antigravityQuota.showLogs`        | 打开输出面板                                          |
 | `Antigravity: Purge Legacy Plaintext Credentials` | `antigravityQuota.purgeLegacyData` | 扫描并删除旧版 Antigravity Cockpit 遗留的明文凭证文件 |
 
 ## 安全

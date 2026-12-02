@@ -183,6 +183,23 @@ describe('LocalQuotaClient.decode', () => {
         expect(snapshot.groups.some(g => g.groupId === 'gemini')).toBe(true);
         expect(snapshot.groups.some(g => g.groupId === 'claude_gpt')).toBe(true);
     });
+
+    it('prefers config.modelId over placeholder modelOrAlias.model for grouping', () => {
+        const response = validResponse();
+        response.userStatus!.cascadeModelConfigData!.clientModelConfigs.push({
+            label: 'Orchestrator (Neon)',
+            modelId: 'gemini-pro-orchestrator-neon',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M537' },
+            quotaInfo: { remainingFraction: 0.9, resetTime: '2999-01-01T00:00:00Z' },
+        });
+
+        const snapshot = LocalQuotaClient.decode(response);
+        const orchestrator = snapshot.models.find(m => m.label === 'Orchestrator (Neon)');
+        expect(orchestrator?.modelId).toBe('gemini-pro-orchestrator-neon');
+
+        const geminiGroup = snapshot.groups.find(g => g.groupId === 'gemini');
+        expect(geminiGroup?.models.some(m => m.label === 'Orchestrator (Neon)')).toBe(true);
+    });
 });
 
 describe('LocalQuotaClient engagement', () => {

@@ -18,7 +18,7 @@ import * as https from 'https';
 import * as process from 'process';
 import { WindowsStrategy, UnixStrategy } from './strategies';
 import { logger } from '../shared/log_service';
-import { API_ENDPOINTS, PLATFORM_PROCESS_CANDIDATES, TIMING } from '../shared/constants';
+import { API_ENDPOINTS, PLATFORM_PROCESS_CANDIDATES, REQUEST_METADATA, TIMING } from '../shared/constants';
 import { isValidCsrfToken, isValidPort } from '../shared/env_guard';
 import { EnvironmentScanResult, PlatformStrategy, ProcessInfo, ScanDiagnostics } from '../shared/types';
 
@@ -349,16 +349,50 @@ export class ProcessHunter {
         return null;
     }
 
-    private probeProtocol(port: number, token: string, useHttps: boolean): Promise<boolean> {
+    private async probeProtocol(port: number, token: string, useHttps: boolean): Promise<boolean> {
+        // 优先探测实际取数端点 GetUserStatus（新版 agy 已移除 GetUnleashData 并返回 404）
+        const status = await this.probeEndpoint(
+            port,
+            token,
+            useHttps,
+            API_ENDPOINTS.GET_USER_STATUS,
+            REQUEST_METADATA,
+        );
+        if (status === 200) {
+            return true;
+        }
+        // 仅在 404 时回落到旧版探活端点 GetUnleashData；连接错误或 401/403 直接失败
+        if (status === 404) {
+            const legacyStatus = await this.probeEndpoint(
+                port,
+                token,
+                useHttps,
+                API_ENDPOINTS.GET_UNLEASH_DATA,
+                { wrapper_data: {} },
+            );
+            return legacyStatus === 200;
+        }
+        return false;
+    }
+
+    private probeEndpoint(
+        port: number,
+        token: string,
+        useHttps: boolean,
+        endpoint: string,
+        payload: object,
+    ): Promise<number | null> {
         return new Promise(resolve => {
             const client = useHttps ? https : http;
+            const body = JSON.stringify(payload);
             const options: https.RequestOptions = {
                 hostname: LOCAL_HOST,
                 port,
-                path: API_ENDPOINTS.GET_UNLEASH_DATA,
+                path: endpoint,
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'Content-Length': Buffer.byteLength(body),
                     'X-Codeium-Csrf-Token': token,
                     'Connect-Protocol-Version': '1',
                 },
@@ -368,20 +402,20 @@ export class ProcessHunter {
             };
 
             const req = client.request(options, res => {
-                const ok = res.statusCode === 200;
+                const statusCode = res.statusCode ?? null;
                 res.resume(); // 丢弃响应体，释放 socket
-                resolve(ok);
+                resolve(statusCode);
             });
-            req.on('error', () => resolve(false));
+            req.on('error', () => resolve(null));
             req.on('timeout', () => {
                 req.destroy();
-                resolve(false);
+                resolve(null);
             });
             try {
-                req.write(JSON.stringify({ wrapper_data: {} }));
+                req.write(body);
                 req.end();
             } catch {
-                resolve(false);
+                resolve(null);
             }
         });
     }

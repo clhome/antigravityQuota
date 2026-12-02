@@ -86,6 +86,8 @@ npm run typecheck
 npm run lint
 npm run build      # or npm run watch
 npm test
+
+npm run package
 ```
 
 Requires Node.js 20+.

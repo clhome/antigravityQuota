@@ -42,10 +42,13 @@ export const workspace = {
 
 export const commands = {
     registerCommand: jest.fn(() => ({ dispose: jest.fn() })),
+    getCommands: jest.fn(async () => [] as string[]),
+    executeCommand: jest.fn(async () => undefined),
 };
 
 export const env = {
     language: 'en',
+    appRoot: '',
 };
 
 export class ThemeColor {

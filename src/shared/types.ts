@@ -123,6 +123,7 @@ export interface QuotaInfo {
 /** 客户端模型配置 */
 export interface ClientModelConfig {
     label: string;
+    modelId?: string;
     modelOrAlias?: ModelOrAlias;
     quotaInfo?: QuotaInfo;
     supportsImages?: boolean;

@@ -290,3 +290,65 @@ Antigravity 升级后，原有的配额探测全面失效，插件报错“配�
     - `npm run lint` & `npm run lint:webview`（0 error, 0 warning）
     - `npm run build`（打包成功）
     - `npm test`（7 个测试套件 / 80 个测试用例全绿通过）
+
+---
+
+# task：修复新版 agy.exe 探活失败与模型 ID 解析兼容
+
+## 背景与问题定位
+
+1. **探活端点下线（`hunter.ts`）**：
+    - 新版 `agy.exe` 已下线 `/exa.language_server_pb.LanguageServerService/GetUnleashData`，对 HTTP `--hub-port` 与内部 HTTPS 端口均返回 `404 page not found`；
+    - 实际业务端点 `GetUserStatus` 在 HTTP `--hub-port` 上返回 `200 OK` 并严格校验 CSRF Token（无效 token 返回 `401`），但探活逻辑仅检查 `GetUnleashData === 200`，导致全部候选进程被判定为验证失败。
+2. **模型 ID 字段兼容性（`types.ts` / `quota_client.ts`）**：
+    - 新版 `GetUserStatus` 中部分模型（如 `Orchestrator (Neon)`）的 `modelOrAlias.model` 为占位符（`MODEL_PLACEHOLDER_M537`），真实标识在平铺字段 `modelId`（`gemini-pro-orchestrator-neon`）中，原逻辑仅读取前者导致无法按 `gemini` 归入分组。
+
+## 拆解清单
+
+- [x] T20 提取共享 `REQUEST_METADATA` 常量并改造 `probeProtocol` 优先探测 `GetUserStatus`（404 时回落 `GetUnleashData`）
+- [x] T21 兼容 `ClientModelConfig.modelId` 平铺字段以正确识别与分组模型
+- [x] T22 新增 `hunter.test.ts` 并扩充 `quota_client.test.ts` 单测
+- [x] T23 全量质量门禁与本机 `agy.exe` 端到端实测验证
+
+## 执行结果
+
+- **质量门禁**：`npm run typecheck`、`npm run lint`、`npm run lint:webview`、`npm run build`、`npx jest`（8 个测试套件 / 84 个测试用例）全部通过（Exit Code 0）。
+- **本机端到端验证**：成功捕获 `agy.exe`（PID=38888，Port=56912，Protocol=HTTP），完整拉取用户信息及 20 个模型配额（`Gemini Models` 14 个、`Claude and GPT models` 6 个）。
+
+---
+
+# task：点击状态栏图标直接打开 Antigravity Settings → Models
+
+## 目标
+
+优化点击状态栏配额图标的详情交互：在 Antigravity IDE 环境下直接调用原生命令 `antigravity.openSettings` 并传入 `'Models'` 打开官方 **Models & Usage** 页面；在未注册该命令的环境（如普通 VS Code）或执行异常时，自动回退至插件内置 Webview 仪表盘。
+
+## 拆解清单
+
+- [x] T24 新增 `ANTIGRAVITY_HOST_COMMANDS` 常量（`constants.ts`）
+- [x] T25 改造 `antigravityQuota.open` 优先调用 `antigravity.openSettings('Models')`，不可用时回退 `openDashboard`（`extension.ts`）
+- [x] T26 扩充 VS Code 测试 mock 并新增 `src/extension.test.ts` 覆盖原生跳转与回退分支
+- [x] T27 全量质量门禁验证（`typecheck`, `lint`, `lint:webview`, `build`, `jest`）
+
+## 执行结果
+
+- **质量门禁**：`npm run typecheck`、`npm run lint`、`npm run lint:webview`、`npm run build`、`npx jest`（9 个测试套件 / 87 个测试用例）全部通过（Exit Code 0）。
+
+---
+
+# task：状态栏悬停提示右上角展示 Antigravity 版本号
+
+## 目标
+
+鼠标悬停在状态栏配额图标上时，在 Tooltip 标题行右上角右对齐展示当前 Antigravity IDE 版本号（例如 `Antigravity v2.6.0`），与底部双列排版保持一致。
+
+## 拆解清单
+
+- [x] T28 从 `vscode.env.appRoot` 下的 `product.json` 读取 `ideVersion` 并缓存在 `StatusBarController` 中（`status_bar.ts`）
+- [x] T29 使用 `<table width="100%">` 将 Tooltip 标题与右上角版本号左右两端对齐，且做 HTML 转义，无版本号时回退原标题（`status_bar.ts`）
+- [x] T30 新增 `src/view/status_bar.test.ts` 覆盖版本号读取与 Tooltip 标题行渲染
+- [x] T31 全量质量门禁验证（`typecheck`, `lint`, `lint:webview`, `build`, `jest`）
+
+## 执行结果
+
+- **质量门禁**：`npm run typecheck`、`npm run lint`、`npm run lint:webview`、`npm run build`、`npx jest`（10 个测试套件 / 91 个测试用例）全部通过（Exit Code 0）。

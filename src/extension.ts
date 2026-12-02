@@ -12,7 +12,7 @@ import { QuotaPoller } from './engine/poller';
 import { logger } from './shared/log_service';
 import { configService, ExtensionConfig } from './shared/config_service';
 import { i18n, t } from './shared/i18n';
-import { COMMANDS, TIMING } from './shared/constants';
+import { ANTIGRAVITY_HOST_COMMANDS, COMMANDS, TIMING } from './shared/constants';
 import { isConnectionError } from './shared/errors';
 import { scanLegacyResidue, purgeLegacyResidue } from './shared/legacy_cleanup';
 import { StatusBarController } from './view/status_bar';
@@ -55,7 +55,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     });
 
     context.subscriptions.push(
-        vscode.commands.registerCommand(COMMANDS.OPEN, () => openDashboard()),
+        vscode.commands.registerCommand(COMMANDS.OPEN, () => void openDetails()),
         vscode.commands.registerCommand(COMMANDS.REFRESH, () => void manualRefresh()),
         vscode.commands.registerCommand(COMMANDS.SHOW_LOGS, () => logger.show()),
         vscode.commands.registerCommand(COMMANDS.PURGE_LEGACY, () => void purgeLegacyCommand()),
@@ -215,6 +215,33 @@ async function manualRefresh(): Promise<void> {
         return;
     }
     await refreshQuota();
+}
+
+/** 优先打开 Antigravity 原生 Settings → Models 页面，不可用时回退内置仪表盘 */
+async function openDetails(): Promise<void> {
+    const openedNative = await tryOpenAntigravityModelsSettings();
+    if (!openedNative) {
+        openDashboard();
+    }
+}
+
+/** 尝试调用宿主原生命令打开 Antigravity Settings → Models */
+export async function tryOpenAntigravityModelsSettings(): Promise<boolean> {
+    try {
+        const availableCommands = await vscode.commands.getCommands(true);
+        if (!availableCommands.includes(ANTIGRAVITY_HOST_COMMANDS.OPEN_SETTINGS)) {
+            return false;
+        }
+        await vscode.commands.executeCommand(
+            ANTIGRAVITY_HOST_COMMANDS.OPEN_SETTINGS,
+            ANTIGRAVITY_HOST_COMMANDS.MODELS_SCREEN,
+        );
+        return true;
+    } catch (e) {
+        const error = e instanceof Error ? e : new Error(String(e));
+        logger.warn(`Failed to open Antigravity Settings (Models), falling back to dashboard: ${error.message}`);
+        return false;
+    }
 }
 
 function openDashboard(): void {
