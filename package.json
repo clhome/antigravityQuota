@@ -220,6 +220,7 @@
     "publish:ovsx": "ovsx publish",
     "test": "jest",
     "pretest": "npm run compile",
+    "prepare": "git config core.hooksPath .githooks || true",
     "release": "bash scripts/release.sh",
     "release:publish": "bash scripts/release.sh --publish"
   },

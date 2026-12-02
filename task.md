@@ -352,3 +352,21 @@ Antigravity 升级后，原有的配额探测全面失效，插件报错“配�
 ## 执行结果
 
 - **质量门禁**：`npm run typecheck`、`npm run lint`、`npm run lint:webview`、`npm run build`、`npx jest`（10 个测试套件 / 91 个测试用例）全部通过（Exit Code 0）。
+
+---
+
+# task：修复 GitHub Actions 测试报错并增加 Git pre-commit 预检查
+
+## 根因
+
+提交 `af75f60` 仅提交了 `src/view/status_bar.test.ts`，漏掉了 `src/view/status_bar.ts` 中新增的 `readAntigravityVersion` 导出与构造函数参数，导致 CI 运行 `npm test` 时 `status_bar.test.ts` 编译失败。
+
+## 拆解清单
+
+- [x] T32 补全 `src/view/status_bar.ts` 中缺失的版本号读取与 Tooltip 右对齐标题行代码
+- [x] T33 新增跨平台 `.githooks/pre-commit` 预检查钩子并在 `package.json` 增加 `prepare` 自动配置
+- [x] T34 启用本机 `core.hooksPath` 并通过 `git hook run pre-commit` 实测全量通过
+
+## 执行结果
+
+- `git hook run pre-commit`（依次执行 `typecheck`、`lint`、`lint:webview`、`build`、`jest`）全部通过（`10 passed, 10 total`，`91 passed, 91 total`，Exit Code 0）。

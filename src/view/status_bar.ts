@@ -6,10 +6,12 @@
  * 服务端文本一律转义，避免命令链接 / 渲染注入。
  */
 
+import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { COMMANDS, STATUS_BAR_FORMAT, UI } from '../shared/constants';
 import { ExtensionConfig } from '../shared/config_service';
-import { escapeMarkdown } from '../shared/env_guard';
+import { escapeHtml, escapeMarkdown } from '../shared/env_guard';
 import { t } from '../shared/i18n';
 import { ModelQuotaInfo, QuotaBucketInfo, QuotaGroupInfo, QuotaSnapshot } from '../shared/types';
 import { resolveQuotaLevel } from '../engine/quota_client';
@@ -17,8 +19,10 @@ import { resolveQuotaLevel } from '../engine/quota_client';
 export class StatusBarController implements vscode.Disposable {
     private readonly geminiItem: vscode.StatusBarItem;
     private readonly claudeGptItem: vscode.StatusBarItem;
+    private readonly antigravityVersion: string | undefined;
 
-    constructor() {
+    constructor(antigravityVersion?: string) {
+        this.antigravityVersion = antigravityVersion ?? readAntigravityVersion(vscode.env.appRoot);
         this.geminiItem = vscode.window.createStatusBarItem(
             vscode.StatusBarAlignment.Right,
             UI.STATUS_BAR_PRIORITY,
@@ -190,7 +194,7 @@ export class StatusBarController implements vscode.Disposable {
         md.isTrusted = false;
         md.supportHtml = true;
 
-        md.appendMarkdown(`**🚀 ${escapeMarkdown(group.displayName)}**\n\n`);
+        md.appendMarkdown(this.buildTooltipHeader(group.displayName));
 
         if (group.buckets.length > 0) {
             md.appendMarkdown('| 限制类型 (Limit) | 剩余 (Remaining) | 重置时间 (Reset) |\n');
@@ -233,7 +237,7 @@ export class StatusBarController implements vscode.Disposable {
         md.isTrusted = false;
         md.supportHtml = true;
 
-        md.appendMarkdown(`**🚀 ${t('dashboard.title')}**\n\n`);
+        md.appendMarkdown(this.buildTooltipHeader(t('dashboard.title')));
         md.appendMarkdown(`${t('statusBar.lowest')}: ${escapeMarkdown(this.safeLabel(lowest, config))} (${Math.floor(lowest.remainingPercentage ?? 0)}%)\n\n`);
 
         md.appendMarkdown('| Model | Remaining | Reset |\n');
@@ -250,6 +254,15 @@ export class StatusBarController implements vscode.Disposable {
 
         md.appendMarkdown(`\n---\n\n<table width="100%"><tr><td align="left"><em>${t('statusBar.tooltip')}</em></td><td align="right">${t('common.producer')}</td></tr></table>`);
         return md;
+    }
+
+    private buildTooltipHeader(title: string): string {
+        if (!this.antigravityVersion) {
+            return `**🚀 ${escapeMarkdown(title)}**\n\n`;
+        }
+        const safeTitle = escapeHtml(title);
+        const safeVersion = escapeHtml(this.antigravityVersion);
+        return `<table width="100%"><tr><td align="left"><strong>🚀 ${safeTitle}</strong></td><td align="right">Antigravity v${safeVersion}</td></tr></table>\n\n`;
     }
 
     dispose(): void {
@@ -272,4 +285,28 @@ export function renderProgressBar(percentage: number, total: number = 10): strin
     const filled = Math.round((clamped / 100) * total);
     const empty = total - filled;
     return '█'.repeat(filled) + '░'.repeat(empty);
+}
+
+/** 从宿主应用目录的 product.json 读取 Antigravity IDE 版本号（如 2.6.0） */
+export function readAntigravityVersion(appRoot: string | undefined): string | undefined {
+    if (!appRoot || typeof appRoot !== 'string') {
+        return undefined;
+    }
+    try {
+        const productPath = path.join(appRoot, 'product.json');
+        const raw = fs.readFileSync(productPath, 'utf8');
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const candidate = typeof parsed.ideVersion === 'string'
+            ? parsed.ideVersion
+            : typeof parsed.antigravityVersion === 'string'
+                ? parsed.antigravityVersion
+                : undefined;
+        const trimmed = candidate?.trim();
+        if (!trimmed || trimmed.length > 64) {
+            return undefined;
+        }
+        return trimmed;
+    } catch {
+        return undefined;
+    }
 }
