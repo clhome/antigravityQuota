@@ -132,13 +132,19 @@ describe('安全不变量', () => {
         }
     });
 
-    it('只用 legacy_cleanup 触碰用户主目录，且仅做清理', () => {
+    it('只允许 legacy_cleanup（清理）与 hunter（只读读取 daemon 发现文件）触碰用户主目录', () => {
         const homedirUsers = sourceFiles
             .filter(file => read(file).includes('homedir('))
             .map(file => path.relative(SRC_DIR, file).replace(/\\/g, '/'))
             .sort();
 
-        expect(homedirUsers).toEqual(['shared/legacy_cleanup.ts']);
+        expect(homedirUsers).toEqual(['engine/hunter.ts', 'shared/legacy_cleanup.ts']);
+
+        const hunterContent = read(path.join(SRC_DIR, 'engine', 'hunter.ts'));
+        for (const writeApi of ['writeFile', 'appendFile', 'unlink', 'rmSync', 'mkdir']) {
+            expect({ file: 'engine/hunter.ts', writeApi, found: hunterContent.includes(writeApi) })
+                .toEqual({ file: 'engine/hunter.ts', writeApi, found: false });
+        }
     });
 
     it('源码中不存在向用户主目录写入凭证的调用', () => {

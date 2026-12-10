@@ -13,8 +13,11 @@
 
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import * as fs from 'fs';
 import * as http from 'http';
 import * as https from 'https';
+import * as os from 'os';
+import * as path from 'path';
 import * as process from 'process';
 import { WindowsStrategy, UnixStrategy } from './strategies';
 import { logger } from '../shared/log_service';
@@ -25,6 +28,15 @@ import { EnvironmentScanResult, PlatformStrategy, ProcessInfo, ScanDiagnostics }
 const execAsync = promisify(exec);
 const LOCAL_HOST = '127.0.0.1';
 const MAX_COMMAND_OUTPUT = TIMING.MAX_COMMAND_OUTPUT_BYTES;
+const HUB_DISCOVERY_FILENAME_RE = /^hub_\d+\.json$/;
+const MAX_HUB_DISCOVERY_FILE_BYTES = 64 * 1024;
+
+interface HubDiscoveryPayload {
+    pid?: unknown;
+    httpPort?: unknown;
+    httpsPort?: unknown;
+    csrfToken?: unknown;
+}
 
 /**
  * 进程探测类：负责扫描系统进程，找到 Antigravity Language Server
@@ -68,6 +80,13 @@ export class ProcessHunter {
         const attempts = Math.max(1, Math.min(5, Math.floor(maxAttempts) || 1));
         logger.info(`Scanning environment, max attempts: ${attempts}`);
 
+        // 优先从新版 agy --hub 生成的本地发现文件 (~/.gemini/antigravity/daemon/hub_*.json) 定位服务
+        // 新版 agy.exe 不再将 --csrf_token 暴露在命令行参数中，此方式跨平台且无需启动 PowerShell/ps
+        const resultByDaemon = await this.scanByDaemonDiscovery();
+        if (resultByDaemon) {
+            return resultByDaemon;
+        }
+
         const resultByName = await this.scanByProcessName(attempts);
         if (resultByName) {
             return resultByName;
@@ -81,6 +100,120 @@ export class ProcessHunter {
 
         await this.runDiagnostics();
         return null;
+    }
+
+    /**
+     * 优先方案：只读扫描本地 ~/.gemini/antigravity/daemon/hub_*.json 发现文件。
+     * 新版 agy --hub 将 { pid, httpPort, httpsPort, csrfToken } 写入该目录而非命令行参数。
+     */
+    private async scanByDaemonDiscovery(daemonDir?: string): Promise<EnvironmentScanResult | null> {
+        const targetDir = daemonDir ?? path.join(os.homedir(), '.gemini', 'antigravity', 'daemon');
+        this.lastDiagnostics = {
+            scan_method: 'daemon_discovery',
+            target_process: this.targetProcesses.join(', '),
+            attempts: 1,
+            found_candidates: 0,
+        };
+
+        let entries: string[];
+        try {
+            entries = fs.readdirSync(targetDir).filter(name => HUB_DISCOVERY_FILENAME_RE.test(name));
+        } catch {
+            logger.debug('[DaemonDiscovery] Daemon directory unavailable, falling back to process scan');
+            return null;
+        }
+
+        if (entries.length === 0) {
+            logger.debug('[DaemonDiscovery] No hub_*.json discovery files found');
+            return null;
+        }
+
+        // 按修改时间倒序排列，优先探测最新启动的 Hub 实例
+        const filesWithMtime: Array<{ filePath: string; mtimeMs: number }> = [];
+        for (const name of entries) {
+            const filePath = path.join(targetDir, name);
+            try {
+                const stat = fs.statSync(filePath);
+                if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_HUB_DISCOVERY_FILE_BYTES) {
+                    continue;
+                }
+                filesWithMtime.push({ filePath, mtimeMs: stat.mtimeMs });
+            } catch {
+                // 忽略不可读或刚被清理的文件
+            }
+        }
+
+        filesWithMtime.sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+        const candidates: Array<{ pid: number; ports: number[]; csrfToken: string }> = [];
+        for (const { filePath } of filesWithMtime) {
+            try {
+                const raw = fs.readFileSync(filePath, 'utf8');
+                const parsed = JSON.parse(raw) as HubDiscoveryPayload;
+                const pid = typeof parsed?.pid === 'number' ? parsed.pid : Number(parsed?.pid);
+                if (!Number.isInteger(pid) || pid <= 0 || !this.isProcessAlive(pid)) {
+                    continue;
+                }
+
+                if (!isValidCsrfToken(parsed?.csrfToken)) {
+                    continue;
+                }
+
+                const ports: number[] = [];
+                if (isValidPort(parsed?.httpPort)) {
+                    ports.push(parsed.httpPort);
+                }
+                if (isValidPort(parsed?.httpsPort) && !ports.includes(parsed.httpsPort)) {
+                    ports.push(parsed.httpsPort);
+                }
+                if (ports.length === 0) {
+                    continue;
+                }
+
+                candidates.push({ pid, ports, csrfToken: parsed.csrfToken });
+            } catch {
+                // 忽略损坏或格式不符的文件
+            }
+        }
+
+        this.lastDiagnostics.found_candidates = candidates.length;
+        if (candidates.length === 0) {
+            logger.debug('[DaemonDiscovery] No live Antigravity hub candidates found');
+            return null;
+        }
+
+        logger.info(`[DaemonDiscovery] Found ${candidates.length} live hub candidate(s)`);
+        for (const candidate of candidates) {
+            logger.info(`[DaemonDiscovery] Checking hub PID=${candidate.pid}, ports=${candidate.ports.join(',')}`);
+            this.lastDiagnostics.ports = candidate.ports;
+            const verified = await this.verifyConnection(candidate.ports, candidate.csrfToken);
+            this.lastDiagnostics.verified_port = verified?.port ?? null;
+            this.lastDiagnostics.verification_success = Boolean(verified);
+
+            if (verified) {
+                logger.info(`Connection verified on port ${verified.port} (${verified.protocol.toUpperCase()}) via daemon discovery`);
+                return {
+                    extensionPort: candidate.ports[0],
+                    connectPort: verified.port,
+                    csrfToken: candidate.csrfToken,
+                    protocol: verified.protocol,
+                };
+            }
+        }
+
+        logger.warn('[DaemonDiscovery] All live hub candidates failed verification, falling back to process scan');
+        return null;
+    }
+
+    /** 检查本地 PID 是否仍在运行（跨平台，不向目标进程发送实际信号） */
+    private isProcessAlive(pid: number): boolean {
+        try {
+            process.kill(pid, 0);
+            return true;
+        } catch (err) {
+            const code = (err as NodeJS.ErrnoException)?.code;
+            return code === 'EPERM';
+        }
     }
 
     getLastDiagnostics(): ScanDiagnostics {

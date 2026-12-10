@@ -259,7 +259,7 @@ export interface EnvironmentScanResult {
 
 /** 扫描诊断信息 */
 export interface ScanDiagnostics {
-    scan_method: 'process_name' | 'keyword' | 'unknown';
+    scan_method: 'daemon_discovery' | 'process_name' | 'keyword' | 'unknown';
     target_process: string;
     attempts: number;
     found_candidates: number;
